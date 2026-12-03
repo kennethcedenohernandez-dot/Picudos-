@@ -106,6 +106,8 @@
   #fMk.lbl .mk span{display:block}
   #fYo{position:absolute;width:18px;height:18px;margin:-9px 0 0 -9px;border-radius:50%;background:#2f7de1;border:3px solid #fff;box-shadow:0 0 0 6px rgba(47,125,225,.3);display:none;pointer-events:none}
   .fzoom{position:absolute;right:10px;top:10px;display:flex;flex-direction:column;gap:6px}
+  .mapa.full .mapa-top,.mapa.full .mapa-ley{display:none}
+  .fzoom button svg{display:block;margin:auto}
   .fzoom button{width:44px;height:44px;font-size:24px;font-weight:700;border-radius:8px;border:1px solid var(--borde);background:#fff;color:var(--cafe)}
   #mapaPop{position:absolute;left:10px;right:10px;bottom:10px;background:#fff;border-radius:12px;padding:12px 40px 12px 12px;box-shadow:0 4px 16px rgba(0,0,0,.4);font-size:15px;z-index:500}
   #mapaPop[hidden]{display:none}
@@ -203,7 +205,7 @@
 
 <div id="admin" class="admin" hidden>
  <div class="admin-in">
-  <div class="admin-top"><b>Opciones <small style="font-weight:400;color:var(--gris)">· versión 12</small></b><button id="btnCerrar" type="button" class="x">✕ Cerrar</button></div>
+  <div class="admin-top"><b>Opciones <small style="font-weight:400;color:var(--gris)">· versión 13</small></b><button id="btnCerrar" type="button" class="x">✕ Cerrar</button></div>
   <section class="card">
     <h2>Exportar</h2>
     <button class="btn btn-p" id="btnExcel" type="button">Descargar Excel (todos los registros)</button>
@@ -234,7 +236,7 @@
   <div class="mapa-top"><select id="mapaLote"></select><button type="button" id="mapaYo">Mi ubicación</button><button type="button" id="mapaCerrar">✕</button></div>
   <div id="mapaBox">
     <div id="mapaFinca"><img id="fImg" src="mapa_finca.jpg" alt="Mapa de la finca" draggable="false"><div id="fMk"></div><div id="fYo"></div>
-      <div class="fzoom"><button type="button" id="fMas">+</button><button type="button" id="fMenos">−</button></div></div>
+      <div class="fzoom"><button type="button" id="fFull" aria-label="Pantalla completa" title="Pantalla completa"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"><path id="fFullIco" d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg></button><button type="button" id="fMas">+</button><button type="button" id="fMenos">−</button><button type="button" id="fYoBtn" aria-label="Mi ubicación" title="Mi ubicación"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2.4"><circle cx="12" cy="12" r="4"/><path d="M12 2v4M12 18v4M2 12h4M18 12h4"/></svg></button></div></div>
     <div id="mapaSat" hidden></div>
     <div id="mapaPop" hidden></div>
   </div>
@@ -551,6 +553,17 @@ const BASE_EMBEBIDA={"gen":"2026-11-24b","src":"BASE_TRAMPAS_PICUDO.xlsx (correg
   fBox().addEventListener('dblclick',e=>{const p=fPos(e);fZoomAt(p.x,p.y,2);});
   $('fMas').addEventListener('click',e=>{e.stopPropagation();const b=fBox();fZoomAt(b.clientWidth/2,b.clientHeight/2,1.6);});
   $('fMenos').addEventListener('click',e=>{e.stopPropagation();const b=fBox();fZoomAt(b.clientWidth/2,b.clientHeight/2,0.625);});
+  function setFull(on){
+    const m=$('mapa'),c=fBox(),cx=c.clientWidth/2,cy=c.clientHeight/2,ix=(cx-fv.tx)/fv.s,iy=(cy-fv.ty)/fv.s;
+    m.classList.toggle('full',on);
+    $('fFullIco').setAttribute('d',on?'M9 4v5H4M15 4v5h5M9 20v-5H4M15 20v-5h5':'M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5');
+    try{if(on&&m.requestFullscreen&&!document.fullscreenElement)m.requestFullscreen().catch(()=>{});
+      if(!on&&document.fullscreenElement)document.exitFullscreen().catch(()=>{});}catch(e){}
+    requestAnimationFrame(()=>{const b=fBox();fv.tx=b.clientWidth/2-ix*fv.s;fv.ty=b.clientHeight/2-iy*fv.s;fApply();});
+  }
+  $('fFull').addEventListener('click',e=>{e.stopPropagation();setFull(!$('mapa').classList.contains('full'));});
+  document.addEventListener('fullscreenchange',()=>{if(!document.fullscreenElement&&$('mapa').classList.contains('full'))setFull(false);});
+  $('fYoBtn').addEventListener('click',e=>{e.stopPropagation();$('mapaYo').click();});
   $('fMk').addEventListener('click',e=>{const b=e.target.closest('[data-k]');if(!b)return;
     const p=fv.pts.find(q=>String(q.d.t[0])===b.dataset.k);if(!p)return;
     if(fv.drag)return;
@@ -593,7 +606,7 @@ const BASE_EMBEBIDA={"gen":"2026-11-24b","src":"BASE_TRAMPAS_PICUDO.xlsx (correg
     cargarLeaflet().then(L=>{LF=L;pintarMapa(true);},()=>{LF=null;toast('No se pudo cargar el satélite. Se muestra el mapa de la finca.');setModo('finca',true);});
   }
   document.querySelectorAll('#mapaModo button').forEach(b=>b.addEventListener('click',()=>setModo(b.dataset.m,true)));
-  function cerrarMapa(){$('mapa').hidden=true;document.body.style.overflow='';if(mapaWatch!=null){navigator.geolocation.clearWatch(mapaWatch);mapaWatch=null;}}
+  function cerrarMapa(){if($('mapa').classList.contains('full'))setFull(false);$('mapa').hidden=true;document.body.style.overflow='';if(mapaWatch!=null){navigator.geolocation.clearWatch(mapaWatch);mapaWatch=null;}}
   function pintarMapa(encuadrar){
     if(modoMapa==='finca'){pintarFinca(encuadrar);return;}
     const pts=puntosMapa(),box=$('mapaSat');
