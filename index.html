@@ -29,6 +29,7 @@
   .btn-s{background:var(--claro);color:var(--cafe);border:1px solid var(--borde)}
   .btn-d{background:#fff;color:var(--rojo);border:1px solid var(--rojo)}
   .row-btns{display:flex;gap:8px}
+  .row-btns{flex-wrap:wrap}
   .row-btns .btn{flex:1}
   .stats{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;text-align:center}
   .stat{background:var(--claro);border-radius:10px;padding:10px 4px}
@@ -146,7 +147,7 @@
     <div class="seg" id="segLote"></div>
     <label for="buscar">Buscar # de trampa</label>
     <input id="buscar" inputmode="numeric" placeholder="Ej. 231" autocomplete="off">
-    <div class="row-btns"><button class="btn btn-s" id="btnCerca" type="button">Trampas cercanas (GPS)</button><button class="btn btn-s" id="btnMapa" type="button">Ver mapa de trampas</button></div>
+    <div class="row-btns"><button class="btn btn-s" id="btnNueva" type="button" style="flex:1 1 100%">+ Agregar trampa nueva</button><button class="btn btn-s" id="btnCerca" type="button">Trampas cercanas (GPS)</button><button class="btn btn-s" id="btnMapa" type="button">Ver mapa de trampas</button></div>
     <div id="cerca" class="cerca"></div>
   </section>
 
@@ -173,6 +174,24 @@
 
 </main>
 
+<div id="ovNueva" class="ov" hidden>
+  <div class="sheet" role="dialog" aria-modal="true">
+    <div class="sh-top"><div><div class="sh-t">Trampa nueva</div><div class="sh-d">Para una trampa recién instalada</div></div><button type="button" class="x" id="nvX">✕</button></div>
+    <div class="grid2">
+      <div><label for="nvLote">Lote</label><input id="nvLote" inputmode="numeric" list="lstLotes" autocomplete="off"></div>
+      <div><label for="nvCentro">Centro</label><input id="nvCentro" autocomplete="off" placeholder="Ej. 47B"></div>
+      <div><label for="nvHil">Hilera</label><input id="nvHil" inputmode="numeric" autocomplete="off"></div>
+      <div><label for="nvPal">Palma</label><input id="nvPal" inputmode="numeric" autocomplete="off"></div>
+    </div>
+    <datalist id="lstLotes"></datalist>
+    <label for="nvNum"># de trampa</label>
+    <input id="nvNum" inputmode="numeric" autocomplete="off">
+    <div class="hint" id="nvHint"></div>
+    <div class="ro" id="nvCod" style="margin-top:8px"></div>
+    <div id="nvMsg" class="msg"></div>
+    <button class="btn btn-p" id="nvGuardar" type="button">Guardar y tomar GPS</button>
+  </div>
+</div>
 <div id="ov" class="ov" hidden>
   <div class="sheet" role="dialog" aria-modal="true">
     <div class="sh-top">
@@ -205,7 +224,7 @@
 
 <div id="admin" class="admin" hidden>
  <div class="admin-in">
-  <div class="admin-top"><b>Opciones <small style="font-weight:400;color:var(--gris)">· versión 15</small></b><button id="btnCerrar" type="button" class="x">✕ Cerrar</button></div>
+  <div class="admin-top"><b>Opciones <small style="font-weight:400;color:var(--gris)">· versión 16</small></b><button id="btnCerrar" type="button" class="x">✕ Cerrar</button></div>
   <section class="card">
     <h2>Exportar</h2>
     <button class="btn btn-p" id="btnExcel" type="button">Descargar Excel (todos los registros)</button>
@@ -281,8 +300,15 @@ const BASE_EMBEBIDA={"gen":"2026-12-09b","src":"Consolidado de 3 teléfonos 09/1
 
   // trampa = [num, lote, centro, hilera, palma, codigo]
   let T=[], BYNUM={}, LOTES=[];
+  // trampas nuevas creadas en este teléfono (hasta que vengan en la base)
+  const KEYN='picudos_nuevas_v1';let NUEVAS=[];
+  try{NUEVAS=JSON.parse(localStorage.getItem(KEYN)||'[]');if(!Array.isArray(NUEVAS))NUEVAS=[];}catch(e){NUEVAS=[];}
+  function saveNuevas(){try{localStorage.setItem(KEYN,JSON.stringify(NUEVAS));return true;}catch(e){alert('No se pudo guardar: '+e.message);return false;}}
+  const ordenT=(x,y)=>(x[1]-y[1])||((parseInt(x[2])||0)-(parseInt(y[2])||0))||String(x[2]).localeCompare(String(y[2]))||x[0]-y[0];
   function indexBase(){
-    T=base.t; BYNUM={}; T.forEach(t=>BYNUM[t[0]]=t);
+    const enBase=new Set(base.t.map(t=>t[0]));
+    const antes=NUEVAS.length;NUEVAS=NUEVAS.filter(t=>!enBase.has(t[0]));if(NUEVAS.length!==antes)saveNuevas();
+    T=base.t.concat(NUEVAS.map(t=>{const c=t.slice();c.nueva=true;return c;})).sort(ordenT); BYNUM={}; T.forEach(t=>BYNUM[t[0]]=t);
     LOTES=[...new Set(T.map(t=>t[1]))].sort((a,b)=>a-b);
     if(!LOTES.includes(lote))lote=LOTES[0];
   }
@@ -332,7 +358,7 @@ const BASE_EMBEBIDA={"gen":"2026-12-09b","src":"Consolidado de 3 teléfonos 09/1
       const r=regOf(t[0],f), u=lastOf(t[0],f);
       let pill='<span class="pill">Pendiente</span>';
       if(r)pill='<span class="pill '+(r.estado!=='Buena'?'bad':(r.pic||r.mar)?'hit':'ok')+'">'+r.pic+' pic · '+r.mar+' mar'+(r.estado!=='Buena'?'<br>'+esc(r.estado):'')+'</span>';
-      return '<button type="button" class="trap" data-n="'+t[0]+'"><span class="n">'+t[0]+'</span><span class="g"><span class="t">'+(q?'L'+t[1]+' · ':'')+'Centro '+esc(t[2])+'</span><br><span class="s">H'+esc(t[3]||'–')+' · P'+esc(t[4]||'–')+(coordsOf(t[0])?' · GPS':'')+(u?' · última: '+fmtF(u.fecha)+' ('+u.pic+' pic)':'')+'</span></span>'+pill+'</button>';
+      return '<button type="button" class="trap" data-n="'+t[0]+'"><span class="n">'+t[0]+'</span><span class="g"><span class="t">'+(q?'L'+t[1]+' · ':'')+'Centro '+esc(t[2])+'</span><br><span class="s">H'+esc(t[3]||'–')+' · P'+esc(t[4]||'–')+(coordsOf(t[0])?' · GPS':'')+(t.nueva?' · NUEVA':'')+(u?' · última: '+fmtF(u.fecha)+' ('+u.pic+' pic)':'')+'</span></span>'+pill+'</button>';
     }).join(''):'<div class="hint">Ninguna trampa con ese número.</div>';
     // resumen
     $('sTra').textContent=dia.length;
@@ -373,6 +399,42 @@ const BASE_EMBEBIDA={"gen":"2026-12-09b","src":"Consolidado de 3 teléfonos 09/1
     $('btnQuitar').style.display=r?'block':'none';
     $('ov').hidden=false;document.body.style.overflow='hidden';
   }
+  // ---------- agregar trampa nueva ----------
+  const nvCodigo=()=>'FE'+$('nvLote').value.trim()+$('nvCentro').value.trim().toUpperCase()+$('nvHil').value.trim()+$('nvPal').value.trim()+$('nvNum').value.trim();
+  function nvPintar(){
+    const n=parseInt($('nvNum').value,10),usada=!isNaN(n)&&BYNUM[n];
+    $('nvHint').textContent=usada?'El # '+n+' ya existe (Lote '+usada[1]+' · Centro '+usada[2]+'). Use otro número.':'Sugerido: el siguiente número libre. Puede cambiarlo si la trampa ya tiene su número pintado.';
+    $('nvHint').style.color=usada?'var(--rojo)':'';
+    $('nvCod').innerHTML='Código: <b>'+esc(nvCodigo())+'</b>';
+  }
+  $('btnNueva').addEventListener('click',()=>{
+    if(!$('nombre').value){toast('Primero elija su nombre.');$('nombre').focus();return;}
+    $('lstLotes').innerHTML=LOTES.map(l=>'<option value="'+l+'">').join('');
+    $('nvLote').value=lote||'';['nvCentro','nvHil','nvPal'].forEach(i=>$(i).value='');
+    $('nvNum').value=Math.max(0,...T.map(t=>t[0]))+1;$('nvMsg').className='msg';nvPintar();
+    $('ovNueva').hidden=false;document.body.style.overflow='hidden';
+  });
+  ['nvLote','nvCentro','nvHil','nvPal','nvNum'].forEach(i=>$(i).addEventListener('input',nvPintar));
+  const nvCerrar=()=>{$('ovNueva').hidden=true;document.body.style.overflow='';};
+  $('nvX').addEventListener('click',nvCerrar);
+  $('nvGuardar').addEventListener('click',()=>{
+    const L=parseInt($('nvLote').value,10),C=$('nvCentro').value.trim().toUpperCase(),Hh=$('nvHil').value.trim(),P=$('nvPal').value.trim(),N=parseInt($('nvNum').value,10);
+    const falta=[];if(isNaN(L))falta.push('lote');if(!C)falta.push('centro');if(!/^\d+$/.test(Hh))falta.push('hilera');if(!/^\d+$/.test(P))falta.push('palma');if(isNaN(N)||N<1)falta.push('# de trampa');
+    const m=$('nvMsg');
+    if(falta.length){m.textContent='Falta: '+falta.join(', ')+'.';m.className='msg err';return;}
+    if(BYNUM[N]){m.textContent='El # '+N+' ya existe. Use otro número.';m.className='msg err';return;}
+    if(!LOTES.includes(L)&&!confirm('El lote '+L+' no está en la base. ¿Crear la trampa en ese lote de todas formas?'))return;
+    const nt=[N,L,C,Hh,P,nvCodigo(),'',null];
+    NUEVAS.push(nt);if(!saveNuevas()){NUEVAS.pop();return;}
+    indexBase();lote=L;saveHdr();nvCerrar();render();
+    toast('Trampa '+N+' agregada');openTrap(N);setTimeout(()=>{const b=$('gpsTomar');if(b)b.click();},300);
+  });
+  function borrarNueva(num){
+    if(regs.some(r=>r.num===num)){alert('Esta trampa ya tiene capturas registradas. Borre primero esos registros.');return;}
+    if(!confirm('¿Borrar la trampa nueva '+num+'?'))return;
+    NUEVAS=NUEVAS.filter(t=>t[0]!==num);saveNuevas();delete GPS[num];saveGps();indexBase();closeTrap();render();
+  }
+
   function renderGpsBox(){
     if(!cur)return;const c=coordsOf(cur.num),b=$('gpsBox');
     if(c){
@@ -381,6 +443,8 @@ const BASE_EMBEBIDA={"gen":"2026-12-09b","src":"Consolidado de 3 teléfonos 09/1
     }else{
       b.innerHTML='<div class="ro">Esta trampa no tiene coordenadas.</div><div class="hint">Párese junto a la trampa con el teléfono quieto y toque el botón. Solo guarda cuando la precisión es ±15 m o mejor; puede tardar hasta 2 minutos.</div><button class="btn btn-p" type="button" id="gpsTomar">Tomar GPS aquí</button>';
     }
+    const tt=BYNUM[cur.num];
+    if(tt&&tt.nueva){b.insertAdjacentHTML('beforeend','<div class="hint" style="margin-top:8px">Trampa nueva agregada en este teléfono. Sale en el Excel y en la "base con coordenadas"; mándela para incluirla en todos los teléfonos.</div><button class="btn btn-d" type="button" id="nvBorrar">Borrar trampa nueva</button>');$('nvBorrar').onclick=()=>borrarNueva(cur.num);}
     const ir=$('gpsIr');if(ir)ir.onclick=()=>abrirNav(cur.num);
     $('gpsTomar').onclick=tomarGps;
   }
